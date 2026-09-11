@@ -5,6 +5,7 @@ using Ofertownia.Notifications.Api.Endpoints;
 using Ofertownia.Notifications.Api.Handlers;
 using Ofertownia.Notifications.Api.Http;
 using Ofertownia.Notifications.Database;
+using Ofertownia.Notifications.Templates;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +20,9 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(sp =>
     NpgsqlDataSource.Create(sp.GetRequiredService<IConfiguration>().GetDatabaseConnectionString()));
 builder.Services.AddDatabaseMigrations();
+
+builder.Services.AddSingleton<TemplatesRepository>();
+builder.Services.AddSingleton<TemplateRenderer>();
 
 builder.Services.AddScoped<HealthHandler>();
 

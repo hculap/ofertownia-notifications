@@ -8,7 +8,7 @@ namespace Ofertownia.Notifications.ApiTests.Infrastructure;
 
 /// <summary>
 /// Starts a fresh API host for every test against the shared Postgres container
-/// and empties all tables before the test runs.
+/// and empties all data tables before the test runs.
 /// </summary>
 public abstract class ApiTestBase
 {
@@ -31,6 +31,7 @@ public abstract class ApiTestBase
         await Factory.DisposeAsync();
     }
 
+    /// <summary>Template rows come from a migration, so the <c>templates</c> table is kept.</summary>
     private async Task TruncateAllTablesAsync()
     {
         await using var connection = await Database.OpenConnectionAsync();
@@ -38,7 +39,7 @@ public abstract class ApiTestBase
             """
             select quote_ident(tablename)
             from pg_tables
-            where schemaname = 'public' and tablename <> 'schema_versions'
+            where schemaname = 'public' and tablename not in ('schema_versions', 'templates')
             """)).ToList();
 
         if (tables.Count > 0)
