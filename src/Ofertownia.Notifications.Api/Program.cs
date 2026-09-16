@@ -5,6 +5,7 @@ using Ofertownia.Notifications.Api.Endpoints;
 using Ofertownia.Notifications.Api.Handlers;
 using Ofertownia.Notifications.Api.Http;
 using Ofertownia.Notifications.Database;
+using Ofertownia.Notifications.Email;
 using Ofertownia.Notifications.Templates;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -23,6 +24,9 @@ builder.Services.AddDatabaseMigrations();
 
 builder.Services.AddSingleton<TemplatesRepository>();
 builder.Services.AddSingleton<TemplateRenderer>();
+
+builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SmtpOptions.SectionName));
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 
 builder.Services.AddScoped<HealthHandler>();
 

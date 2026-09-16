@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <PackageReference Include="Dapper" />
+    <PackageReference Include="MailKit" />
     <PackageReference Include="Npgsql" />
   </ItemGroup>
 
