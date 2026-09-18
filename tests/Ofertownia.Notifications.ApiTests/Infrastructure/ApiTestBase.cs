@@ -15,6 +15,8 @@ public abstract class ApiTestBase
     protected ApiFactory Factory { get; private set; } = null!;
     protected NotificationsApiClient Api { get; private set; } = null!;
     protected FakeTimeProvider Time => Factory.Time;
+    protected FakeOffersApi OffersApi => new(Factory.OffersHttp);
+    protected FakeCandidatesApi CandidatesApi => new(Factory.CandidatesHttp);
     protected NpgsqlDataSource Database => Factory.Services.GetRequiredService<NpgsqlDataSource>();
 
     [SetUp]
