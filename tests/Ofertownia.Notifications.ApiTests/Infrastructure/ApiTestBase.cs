@@ -1,8 +1,10 @@
 using Dapper;
+using MassTransit.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Ofertownia.Notifications.ApiTests.Clients;
+using Ofertownia.Notifications.ApiTests.Steps;
 
 namespace Ofertownia.Notifications.ApiTests.Infrastructure;
 
@@ -14,7 +16,10 @@ public abstract class ApiTestBase
 {
     protected ApiFactory Factory { get; private set; } = null!;
     protected NotificationsApiClient Api { get; private set; } = null!;
+    protected NotificationLogSteps NotificationLog { get; private set; } = null!;
     protected FakeTimeProvider Time => Factory.Time;
+    protected ITestHarness Harness => Factory.Services.GetTestHarness();
+    protected InMemoryEmailSender Inbox => Factory.Inbox;
     protected FakeOffersApi OffersApi => new(Factory.OffersHttp);
     protected FakeCandidatesApi CandidatesApi => new(Factory.CandidatesHttp);
     protected NpgsqlDataSource Database => Factory.Services.GetRequiredService<NpgsqlDataSource>();
@@ -24,6 +29,7 @@ public abstract class ApiTestBase
     {
         Factory = new ApiFactory();
         Api = new NotificationsApiClient(Factory.CreateClient());
+        NotificationLog = new NotificationLogSteps(Database);
         await TruncateAllTablesAsync();
     }
 

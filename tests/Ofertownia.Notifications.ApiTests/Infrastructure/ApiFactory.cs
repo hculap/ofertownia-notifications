@@ -1,9 +1,11 @@
+using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Ofertownia.Notifications.Clients;
+using Ofertownia.Notifications.Email;
 
 namespace Ofertownia.Notifications.ApiTests.Infrastructure;
 
@@ -14,6 +16,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public FakeTimeProvider Time { get; } = new(StartTime);
     public StubHttpHandler OffersHttp { get; } = new();
     public StubHttpHandler CandidatesHttp { get; } = new();
+    public InMemoryEmailSender Inbox { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -28,6 +31,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<TimeProvider>(Time);
             services.AddHttpClient<OffersClient>().ConfigurePrimaryHttpMessageHandler(() => OffersHttp);
             services.AddHttpClient<CandidatesClient>().ConfigurePrimaryHttpMessageHandler(() => CandidatesHttp);
+            services.AddSingleton<IEmailSender>(Inbox);
+
+            // In-memory bus instead of RabbitMQ; the consumers registered in Program.cs stay registered.
+            services.AddMassTransitTestHarness(bus => bus.SetTestTimeouts(testInactivityTimeout: TimeSpan.FromSeconds(1)));
         });
     }
 }
