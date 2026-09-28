@@ -41,6 +41,23 @@ public sealed class ApplicationSubmittedConsumerTests : ApiTestBase
         }));
     }
 
+    [Test]
+    public async Task Logs_failed_delivery_without_failing_the_message_when_mail_server_is_unavailable()
+    {
+        CandidatesApi.GivenContactWithConsent(2001, "karolina.wieczorek.2001@example.test");
+        OffersApi.GivenOffer(101);
+        Inbox.ServerUnavailable = true;
+
+        await Harness.Bus.Publish(Submitted(applicationId: 50003, candidateId: 2001, offerId: 101));
+
+        Assert.That(await Harness.Consumed.Any<ApplicationSubmitted>(), Is.True);
+        Assert.That(Harness.Consumed.Select<ApplicationSubmitted>().Single().Exception, Is.Null);
+        Assert.That(await NotificationLog.EntriesAsync(), Is.EqualTo(new[]
+        {
+            new LoggedNotification(50003, 101, "application-submitted", "failed", "smtp_error", Time.GetUtcNow()),
+        }));
+    }
+
     private ApplicationSubmitted Submitted(int applicationId, int candidateId, int offerId) => new()
     {
         ApplicationId = applicationId,

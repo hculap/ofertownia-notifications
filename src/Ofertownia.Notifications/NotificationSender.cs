@@ -5,7 +5,10 @@ using Ofertownia.Notifications.Templates;
 
 namespace Ofertownia.Notifications;
 
-/// <summary>Renders a template, sends the e-mail and records the outcome in the notification log.</summary>
+/// <summary>
+/// Renders a template, sends the e-mail and records the outcome in the notification log.
+/// A delivery failure is recorded as <c>failed</c> with reason <c>smtp_error</c> and the event counts as handled.
+/// </summary>
 public sealed class NotificationSender(
     TemplatesRepository templates,
     TemplateRenderer renderer,
@@ -20,7 +23,21 @@ public sealed class NotificationSender(
             ?? throw new InvalidOperationException($"E-mail template '{notification.Template}' does not exist.");
         var rendered = renderer.Render(template, notification.Values);
 
-        await emailSender.SendAsync(new EmailMessage(notification.Recipient, rendered.Subject, rendered.Body), cancellationToken);
+        try
+        {
+            await emailSender.SendAsync(new EmailMessage(notification.Recipient, rendered.Subject, rendered.Body), cancellationToken);
+        }
+        catch (EmailDeliveryException exception)
+        {
+            // The mail server's reply may quote the recipient address, so only the exception type is logged.
+            logger.LogWarning("Sending {Template} for application {ApplicationId}, offer {OfferId} failed: {Error}",
+                notification.Template, notification.ApplicationId, notification.OfferId,
+                exception.InnerException?.GetType().Name ?? nameof(EmailDeliveryException));
+
+            await LogAsync(notification.Template, notification.ApplicationId, notification.OfferId,
+                NotificationResults.Failed, NotificationReasons.SmtpError, cancellationToken);
+            return;
+        }
 
         await LogAsync(notification.Template, notification.ApplicationId, notification.OfferId,
             NotificationResults.Sent, reason: null, cancellationToken);

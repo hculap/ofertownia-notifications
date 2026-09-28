@@ -8,6 +8,9 @@ public sealed class InMemoryEmailSender : IEmailSender
     private readonly Lock _lock = new();
     private readonly List<EmailMessage> _messages = [];
 
+    /// <summary>When set, every send fails the way an unreachable SMTP server does.</summary>
+    public bool ServerUnavailable { get; set; }
+
     public IReadOnlyList<EmailMessage> Messages
     {
         get
@@ -21,6 +24,11 @@ public sealed class InMemoryEmailSender : IEmailSender
 
     public Task SendAsync(EmailMessage message, CancellationToken cancellationToken)
     {
+        if (ServerUnavailable)
+        {
+            throw new EmailDeliveryException("SMTP server is not available.");
+        }
+
         lock (_lock)
         {
             _messages.Add(message);
