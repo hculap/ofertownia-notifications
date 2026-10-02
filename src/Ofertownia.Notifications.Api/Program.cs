@@ -35,6 +35,7 @@ builder.Services.AddMassTransit(bus =>
 {
     bus.SetEndpointNameFormatter(new KebabCaseEndpointNameFormatter("notifications", false));
     bus.AddConsumer<ApplicationSubmittedConsumer>();
+    bus.AddConsumer<OfferExpiredConsumer>();
     bus.UsingRabbitMq((context, rabbit) =>
     {
         var options = context.GetRequiredService<IConfiguration>()
