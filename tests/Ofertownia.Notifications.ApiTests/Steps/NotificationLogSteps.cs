@@ -15,6 +15,17 @@ public sealed record LoggedNotification(
 
 public sealed class NotificationLogSteps(NpgsqlDataSource database)
 {
+    public async Task GivenEntriesAsync(params LoggedNotification[] entries)
+    {
+        await using var connection = await database.OpenConnectionAsync();
+        await connection.ExecuteAsync(
+            """
+            insert into notification_log (application_id, offer_id, template, result, reason, created_at)
+            values (@ApplicationId, @OfferId, @Template, @Result, @Reason, @CreatedAt)
+            """,
+            entries);
+    }
+
     /// <summary>All log rows in the order they were written.</summary>
     public async Task<IReadOnlyList<LoggedNotification>> EntriesAsync()
     {

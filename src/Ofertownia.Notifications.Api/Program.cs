@@ -61,6 +61,7 @@ builder.Services.AddServiceClient<OffersClient>("Offers");
 builder.Services.AddServiceClient<CandidatesClient>("Candidates");
 
 builder.Services.AddScoped<HealthHandler>();
+builder.Services.AddScoped<AdminNotificationsHandler>();
 
 var app = builder.Build();
 
@@ -70,6 +71,7 @@ app.UseStatusCodePages();
 app.Services.MigrateDatabase();
 
 app.MapHealthEndpoints();
+app.MapAdminNotificationsEndpoints();
 
 app.Run();
 
