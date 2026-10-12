@@ -1,4 +1,5 @@
 using Ofertownia.Notifications.Api.Handlers;
+using Ofertownia.Notifications.Contracts;
 
 namespace Ofertownia.Notifications.Api.Endpoints;
 
@@ -10,6 +11,10 @@ public static class AdminNotificationsEndpoints
         var admin = app.MapGroup("/admin/notifications");
 
         admin.MapGet("/", (AdminNotificationsHandler handler, CancellationToken ct) => handler.ListLatestAsync(ct));
+
+        admin.MapPost("/test",
+            (SendTestNotificationRequest request, AdminNotificationsHandler handler, CancellationToken ct) =>
+                handler.SendTestAsync(request, ct));
 
         return app;
     }

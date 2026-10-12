@@ -50,6 +50,49 @@ public sealed class AdminNotificationsTests : ApiTestBase
             """{"items":[{"id":1,"applicationId":null,"offerId":103,"template":"offer-expired","result":"sent","reason":null,"createdAt":"2026-11-20T09:00:00+00:00"}]}"""));
     }
 
+    [TestCase("application-submitted", "Potwierdzenie aplikacji: Programista .NET")]
+    [TestCase("offer-expired", "Ogłoszenie wygasło: Programista .NET")]
+    public async Task Test_email_renders_template_with_sample_values_and_sends_it_to_test_address(
+        string template, string subject)
+    {
+        var response = await Api.SendTestNotificationAsync(template);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+        var body = await response.ReadJsonAsync<SendTestNotificationResponse>();
+        Assert.That(body.Result, Is.EqualTo("sent"));
+        var mail = Inbox.Messages.Single();
+        Assert.That(mail.To, Is.EqualTo("test@example.test"));
+        Assert.That(mail.Subject, Is.EqualTo(subject));
+        Assert.That(mail.Body, Does.Not.Contain("{{"));
+        Assert.That(await NotificationLog.EntriesAsync(), Is.Empty);
+    }
+
+    [Test]
+    public async Task Test_email_reports_failure_when_mail_server_is_unavailable()
+    {
+        Inbox.ServerUnavailable = true;
+
+        var response = await Api.SendTestNotificationAsync("offer-expired");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+        var body = await response.ReadJsonAsync<SendTestNotificationResponse>();
+        Assert.That(body.Result, Is.EqualTo("failed"));
+        Assert.That(await NotificationLog.EntriesAsync(), Is.Empty);
+    }
+
+    [TestCase("newsletter")]
+    [TestCase(null)]
+    public async Task Test_email_returns_400_for_unknown_template(string? template)
+    {
+        var response = await Api.SendTestNotificationAsync(template);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        var problem = await response.ReadProblemAsync();
+        Assert.That(problem.Title, Is.EqualTo("Nieprawidłowe dane"));
+        Assert.That(problem.Errors, Does.ContainKey("template"));
+        Assert.That(Inbox.Messages, Is.Empty);
+    }
+
     [Test]
     public async Task List_is_empty_when_nothing_was_sent()
     {
