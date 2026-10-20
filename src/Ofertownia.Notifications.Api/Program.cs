@@ -13,6 +13,7 @@ using Ofertownia.Notifications.Consumers;
 using Ofertownia.Notifications.Database;
 using Ofertownia.Notifications.Email;
 using Ofertownia.Notifications.Log;
+using Ofertownia.Notifications.Seeding;
 using Ofertownia.Notifications.Templates;
 
 DefaultTypeMap.MatchNamesWithUnderscores = true;
@@ -60,6 +61,9 @@ builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddServiceClient<OffersClient>("Offers");
 builder.Services.AddServiceClient<CandidatesClient>("Candidates");
 
+builder.Services.Configure<SeedOptions>(builder.Configuration.GetSection(SeedOptions.SectionName));
+builder.Services.AddSingleton<SeedLoader>();
+
 builder.Services.AddScoped<HealthHandler>();
 builder.Services.AddScoped<AdminNotificationsHandler>();
 
@@ -69,6 +73,7 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 app.Services.MigrateDatabase();
+await app.Services.GetRequiredService<SeedLoader>().LoadAsync(app.Lifetime.ApplicationStopping);
 
 app.MapHealthEndpoints();
 app.MapAdminNotificationsEndpoints();
