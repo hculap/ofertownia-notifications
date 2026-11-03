@@ -1,0 +1,246 @@
+openapi: 3.1.0
+info:
+  title: Ofertownia – usługa powiadomień
+  version: 1.0.0
+  description: |
+    E-maile do kandydatów i pracodawców oraz dziennik wysyłek.
+
+    - Usługa wysyła e-maile w reakcji na zdarzenia z RabbitMQ (kontrakty zdarzeń: `contracts/consumed/`):
+      - `ApplicationSubmitted`: potwierdzenie złożenia aplikacji dla kandydata (szablon `application-submitted`),
+      - `OfferExpired`: informacja o wygaśnięciu ogłoszenia na adres kontaktowy pracodawcy
+        (szablon `offer-expired`).
+    - Adres kandydata usługa pobiera z usługi kandydatów w chwili wysyłki. Gdy usługa kandydatów nie zwraca
+      adresu (brak zgody na udział w bieżącej rekrutacji), e-mail nie jest wysyłany, a w dzienniku pojawia
+      się wpis `skipped` z powodem `no_consent`. Gdy serwer poczty nie przyjmie wiadomości, wpis ma wynik
+      `failed` i powód `smtp_error`.
+    - Dziennik wysyłek zawiera tylko identyfikatory i wynik, bez adresów i treści wiadomości.
+    - Endpointy `/admin/...` są dostępne tylko w sieci wewnętrznej i nie wymagają nagłówków.
+    - Błędy mają format RFC 9457 (`application/problem+json`) z polskim tytułem.
+    - JSON: nazwy pól w camelCase, pola z wartością `null` są zawsze obecne, daty z godziną w ISO 8601
+      w UTC.
+servers:
+  - url: http://localhost:5104
+    description: Lokalnie (port usługi na hoście)
+tags:
+  - name: Administracja
+    description: Dla zespołu utrzymującego usługę, w sieci wewnętrznej.
+  - name: Techniczne
+
+paths:
+  /health:
+    get:
+      tags: [Techniczne]
+      operationId: getHealth
+      summary: Stan usługi
+      description: 200, gdy baza danych odpowiada, w przeciwnym razie 503.
+      responses:
+        '200':
+          description: Usługa i baza działają.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+        '503':
+          description: Baza danych nie odpowiada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: unavailable
+
+  /admin/notifications:
+    get:
+      tags: [Administracja]
+      operationId: listNotifications
+      summary: Ostatnie wpisy dziennika wysyłek
+      description: |
+        50 ostatnich wpisów dziennika, od najnowszego (`createdAt` malejąco, przy równych datach
+        `id` malejąco).
+      responses:
+        '200':
+          description: Wpisy dziennika.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationLogResponse'
+              example:
+                items:
+                  - id: 712
+                    applicationId: 50001
+                    offerId: 101
+                    template: application-submitted
+                    result: sent
+                    reason: null
+                    createdAt: '2026-11-20T10:00:00+00:00'
+                  - id: 711
+                    applicationId: null
+                    offerId: 103
+                    template: offer-expired
+                    result: sent
+                    reason: null
+                    createdAt: '2026-11-20T09:58:00+00:00'
+                  - id: 710
+                    applicationId: 50002
+                    offerId: 101
+                    template: application-submitted
+                    result: skipped
+                    reason: no_consent
+                    createdAt: '2026-11-20T09:41:00+00:00'
+
+  /admin/notifications/test:
+    post:
+      tags: [Administracja]
+      operationId: sendTestNotification
+      summary: Wiadomość testowa z szablonu
+      description: |
+        Wypełnia wybrany szablon przykładowymi wartościami i wysyła go na adres `test@example.test`.
+        Pozwala sprawdzić treść szablonu i połączenie z serwerem poczty. Wiadomość testowa nie trafia
+        do dziennika wysyłek.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendTestNotificationRequest'
+            example:
+              template: application-submitted
+      responses:
+        '202':
+          description: |
+            Wynik wysyłki: `sent`, gdy serwer poczty przyjął wiadomość, `failed`, gdy jej nie przyjął
+            albo jest niedostępny.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendTestNotificationResponse'
+              example:
+                result: sent
+        '400':
+          $ref: '#/components/responses/ValidationProblem'
+
+components:
+  responses:
+    ValidationProblem:
+      description: Nieprawidłowe dane. Komunikaty po polsku, pogrupowane po nazwie pola.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblemDetails'
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+            title: Nieprawidłowe dane
+            status: 400
+            errors:
+              template:
+                - 'Nieznany szablon. Dozwolone wartości: application-submitted, offer-expired.'
+
+  schemas:
+    NotificationTemplate:
+      type: string
+      description: |
+        Szablon e-maila: `application-submitted` (potwierdzenie aplikacji dla kandydata),
+        `offer-expired` (wygaśnięcie ogłoszenia, dla pracodawcy).
+      enum: [application-submitted, offer-expired]
+    NotificationResult:
+      type: string
+      description: Wynik wysyłki.
+      enum: [sent, skipped, failed]
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, unavailable]
+
+    NotificationLogResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationLogItem'
+
+    NotificationLogItem:
+      type: object
+      description: Wpis dziennika wysyłek. Bez adresu odbiorcy i treści wiadomości.
+      required: [id, applicationId, offerId, template, result, reason, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        applicationId:
+          type: [integer, 'null']
+          format: int32
+          description: Aplikacja, której dotyczy e-mail; `null` dla `offer-expired`.
+        offerId:
+          type: [integer, 'null']
+          format: int32
+        template:
+          $ref: '#/components/schemas/NotificationTemplate'
+        result:
+          $ref: '#/components/schemas/NotificationResult'
+        reason:
+          type: [string, 'null']
+          enum: [no_consent, smtp_error, null]
+          description: |
+            Powód, gdy e-mail nie został wysłany: `no_consent` (usługa kandydatów nie zwróciła adresu,
+            wynik `skipped`), `smtp_error` (serwer poczty nie przyjął wiadomości, wynik `failed`).
+            Dla wyniku `sent` wartość `null`.
+        createdAt:
+          type: string
+          format: date-time
+
+    SendTestNotificationRequest:
+      type: object
+      required: [template]
+      properties:
+        template:
+          $ref: '#/components/schemas/NotificationTemplate'
+
+    SendTestNotificationResponse:
+      type: object
+      required: [result]
+      properties:
+        result:
+          type: string
+          enum: [sent, failed]
+
+    ProblemDetails:
+      type: object
+      description: Błąd w formacie RFC 9457.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        traceId:
+          type: string
+      additionalProperties: true
+
+    ValidationProblemDetails:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetails'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: object
+              description: Komunikaty po polsku dla pól w camelCase.
+              additionalProperties:
+                type: array
+                items:
+                  type: string
